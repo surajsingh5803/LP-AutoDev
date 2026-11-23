@@ -1,6 +1,34 @@
-# LP AutoDev — Autonomous Development Supervisor (v0.4)
+# LP AutoDev — Autonomous Development Supervisor (v0.5)
 
-**Status:** Tested local supervisor and Mission Control; Codex and Claude Code require separate local authentication and live acceptance testing. It **does not** control an existing ChatGPT/Claude browser conversation, scrape website output, or inherit connected apps.
+**Status:** 37 offline regression tests; GitHub CI verification pending. Tested local supervisor and Mission Control; Codex and Claude Code require separate local authentication and live acceptance testing. It **does not** control an existing ChatGPT/Claude browser conversation, scrape website output, or inherit connected apps.
+
+## New in v0.5 — reliable manual-action emails and recovery
+
+- Email configuration without putting passwords in goals, GitHub, or source files. Non-secret SMTP settings live in `~/.lp-autodev/notifications.json`. Store the SMTP app password in your OS credential manager with the optional free `keyring` dependency, or supply `LP_SMTP_PASSWORD` only in the process environment.
+- Local `email-test` command validates actual SMTP delivery (not just the presence of settings). Mission Control displays the configuration state, pending unsent alerts and a **Retry unsent alerts** control. `email-retry` is also available in the terminal. Retrying does not resend delivered or already-resolved alerts.
+- Failed or interrupted Codex/Claude execution, malformed AI review, empty next instruction and repeated-task loops now set **needs_review**, preserve the interrupted task and queue a human-action notification. This prevents an `active` project silently becoming idle with no runnable task.
+- Notification-specific environment variables are removed from spawned Codex, Claude, verification and Git subprocesses. This is a defense in depth measure, **not** a guarantee that an unsandboxed local process cannot read files or credentials available to your Windows account.
+- Structured reviewer output must include valid evidence and risk lists, and completion decisions require nonempty evidence in addition to passing configured tests.
+
+### Email setup on Windows (one time)
+
+From the LP AutoDev installation folder run these commands in PowerShell. Replace only the example email addresses with yours:
+
+```powershell
+python -m pip install keyring
+python -m lp_autodev email-setup --host smtp.gmail.com --port 587 --username "youraddress@gmail.com" --sender "youraddress@gmail.com" --recipient "youraddress@gmail.com"
+python -m lp_autodev email-password
+python -m lp_autodev email-test
+python -m lp_autodev email-retry
+```
+
+`email-password` prompts privately and saves the app password to the OS credential store; the password must **not** go in the command line, chat, GitHub, or the web dashboard. If your Gmail account supports SMTP app passwords, create one using Google's supported account controls. Your regular account password is not appropriate. If SMTP app passwords are unavailable or blocked by account policy, use another authorised SMTP service. No outgoing email is sent until `email-test` or a real manual alert triggers it.
+
+Email configuration and delivery do **not** use ChatGPT's Gmail connection. This program runs independently on your Windows PC. If an alert was created before setup, use **Retry unsent alerts** to send it once. The manual-action queue continues to work without email.
+
+### Recover an interrupted run
+
+If the worker stops unexpectedly, the project moves to **needs_review** and creates a manual action instead of retrying unknown partial edits. Inspect its last report and the local Git checkout, resolve the manual action after completing the required fix, explicitly retry the paused task if necessary and click Start / Resume. No review or new instruction is emitted while its worker turn is active.
 
 ## Quick update on your Windows PC
 
@@ -52,13 +80,13 @@ You may record a ChatGPT or Claude conversation URL in a project so you can quic
 
 # LP AutoDev — Autonomous Development Supervisor
 
-**Local-first, open-source, zero-additional-platform-fee prototype.**
+**Local-first, open-source, no additional platform fee when used within existing plan and GitHub free-tier limits.**
 
 LP AutoDev turns one high-level software goal into a serial **execute → wait for actual completion → verify → independent review → decide → next task** workflow. The application runs on your own computer. It has a local dashboard, durable SQLite memory, manual-action escalation, optional SMTP email and safe stop/resume behavior.
 
 > **Important scope disclosure:** This implementation communicates through the official **Codex CLI**, not the ChatGPT website. It does **not** type into your current ChatGPT conversation, read that conversation, inherit ChatGPT memories, or inherit its GitHub/Render/Neon/Gmail connectors. An automated website-reading bridge is intentionally not implemented. OpenAI's current ChatGPT Terms prohibit automatically/programmatically extracting output. [Terms](https://openai.com/policies/terms-of-use/). Codex CLI is documented for non-interactive workflows: [official docs](https://learn.chatgpt.com/docs/non-interactive-mode).
 
-It can operate on local GitHub repository **checkouts** using Codex's workspace-write sandbox, but GitHub pushes, protected production releases and remote account integrations are not provisioned by this package. You can add authorized MCP integrations to Codex later using official mechanisms; those require independent permissions.
+It can operate on local GitHub repository **checkouts** using Codex's workspace-write sandbox, and can optionally push to an isolated feature branch after owner-configured verification passes; protected production releases and general remote account integrations are not provisioned by this package. You can add authorized MCP integrations to Codex later using official mechanisms; those require independent permissions.
 
 ## Version 0.2 — interactive Mission Control
 

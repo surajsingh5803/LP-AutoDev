@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — Email delivery setup, retry and unattended-run recovery
+
+- Added local non-secret SMTP configuration, optional Windows Credential Manager password storage, email test and safe resend of unsent open manual alerts.
+- New Mission Control email status and retry action; previously created blockers can now be emailed after configuring SMTP.
+- Failed or incomplete work and review now stop the project in needs_review and create an actionable notification instead of silently idling.
+- Strengthened review schema checks and withheld supervisor-only mail secrets from worker and verification subprocess environments.
+- Added automated mail, failure-recovery, subprocess environment and dashboard tests.
+
+
 ## 0.4.0 — Opt-in safe feature-branch publishing
 
 - Can automatically create an isolated `lp-autodev/...` branch in a new GitHub clone and push verified milestones.

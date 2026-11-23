@@ -1,4 +1,4 @@
-LP AUTODEV v0.4 - GITHUB INSTALL & WINDOWS UPGRADE
+LP AUTODEV v0.5 - GITHUB INSTALL & WINDOWS UPGRADE
 ================================================
 
 1. Stop your v0.2 dashboard in its PowerShell tab with Ctrl+C.
@@ -41,5 +41,33 @@ IMPORTANT:
   source code; create a new project with the actual GitHub clone.
 - Chat URLs are references only. There is no ChatGPT/Claude browser-tab control.
 - GitHub auto-push only touches an opt-in lp-autodev/* feature branch.
-- SMTP email still needs manual configuration. The manual queue always works.
+- SMTP email requires one-time local configuration; Mission Control shows its status and can retry unsent alerts.
 - This local worker runs only while the PC is on and Mission Control is running.
+
+7. Configure optional manual-action emails (no secrets in GitHub):
+
+   python -m pip install keyring
+   python -m lp_autodev email-setup --host smtp.gmail.com --port 587 --username "you@gmail.com" --sender "you@gmail.com" --recipient "you@gmail.com"
+   python -m lp_autodev email-password
+   python -m lp_autodev email-test
+   python -m lp_autodev email-retry
+
+   Follow the private prompt for your approved SMTP app password.
+   Alternatively, supply LP_SMTP_PASSWORD only in a local process environment.
+   Never put real credentials in GitHub, chat links or project goals.
+
+8. Existing Git checkout upgrade (if you already cloned this repository):
+
+   cd "$env:USERPROFILE\Documents\LP-AutoDev"
+   git status --short
+   git pull --ff-only
+   python -m pip install -e .
+   python -m lp_autodev doctor
+   python -m lp_autodev dashboard
+
+   Stop the previous dashboard first. If git status shows uncommitted changes,
+   back them up and inspect them before pulling; do NOT force reset.
+
+9. For interrupted runs: inspect local modifications, resolve the manual action
+   and explicitly retry the interrupted task; no automatic replay occurs.
+   No email configuration or direct browser chat session is inherited from ChatGPT.

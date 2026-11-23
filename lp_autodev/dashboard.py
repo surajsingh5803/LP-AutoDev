@@ -23,6 +23,8 @@ from .storage import Store
 from .connections import github_clone_url, validate_chat_url
 from .gitops import prepare_feature_branch
 from .supervisor import Supervisor
+from .notifications import retry_unsent_notifications
+from .mailconfig import delivery_status
 
 MAX_REQUEST_BYTES = 64000
 
@@ -197,6 +199,9 @@ dialog{background:#111a2b;border:1px solid #3c4d70;border-radius:16px;color:#edf
 
 <section class="section"><div class="between"><h2>Projects &amp; controls</h2><button class="smallbtn" id="refresh">Refresh now</button></div>
 <div class="projects" id="projects"><p class="empty">No projects yet. Enter a goal above.</p></div></section>
+<section class="section card" aria-label="Email notifications"><div class="between"><div><h2>Email notifications</h2><p id="emailStatus" class="muted">Checking local SMTP configuration…</p>
+<p class="hint">Credentials are never entered in the dashboard. Configure SMTP once in PowerShell with <code>lp-autodev email-setup</code> and <code>lp-autodev email-password</code>, then run <code>lp-autodev email-test</code>.</p></div>
+<button id="retryEmail" type="button">Retry unsent alerts</button></div></section>
 <section class="section"><h2>Manual actions waiting for you</h2><div id="manual"><p class="empty">No manual actions.</p></div></section>
 <section class="section"><h2>Current task queue</h2><div id="tasks" class="tablewrap"></div></section>
 <section class="section"><h2>AI execution &amp; review reports</h2><div id="runs" class="tablewrap"></div></section>
@@ -226,6 +231,7 @@ catch(e){note(e.message,true)}finally{requestBusy=false;btn.disabled=false}}
 document.getElementById('newProject').addEventListener('submit',e=>{e.preventDefault();create(true)});
 document.getElementById('createDraft').addEventListener('click',()=>create(false));
 document.getElementById('refresh').addEventListener('click',()=>refresh());
+document.getElementById('retryEmail').addEventListener('click',()=>act('/api/email/retry'));
 async function onProject(id,what){if(['instruction','goal','checks'].includes(what)){openEditor(id,what);return}
 if(what==='pause'){await act('/api/projects/'+id+'/pause');return}
 if(what==='budget'){const n=Number(window.prompt('New TOTAL maximum cycle budget (not additional cycles, up to 300):'));if(Number.isInteger(n)&&n>0)await act('/api/projects/'+id+'/budget',{max_cycles:n});return}
@@ -249,6 +255,7 @@ document.getElementById('projectsCount').textContent=ps.length;
 document.getElementById('readyCount').textContent=ts.filter(t=>t.status==='ready').length;
 document.getElementById('manualCount').textContent=manual.filter(t=>t.status==='open').length;
 document.getElementById('doneCount').textContent=ts.filter(t=>t.status==='done').length;
+const mail=x.email||{};document.getElementById('emailStatus').textContent=(mail.ready?'SMTP configured (delivery must still be tested)':'Not ready: '+(mail.missing||[]).join(', '))+' · '+manual.filter(m=>m.status==='open'&&!m.emailed).length+' unsent manual alert(s)';
 const busy=(x.worker||{}).running;document.getElementById('status').className='tag'+(busy?' live':'');
 document.getElementById('status').textContent=busy?'● AI worker running':'○ AI worker idle';
 if(x.worker&&x.worker.last_error&&!document.getElementById('message').textContent)note('Worker error: '+x.worker.last_error,true);
@@ -325,7 +332,7 @@ def serve(store_path, host="127.0.0.1", port=8765):
                     state = {"projects": s.projects(), "tasks": s.tasks(),
                              "manual_actions": s.manual_actions(), "events": s.events(limit=60),
                              "runs": [{**r, "output": r["output"][-2500:]} for r in s.runs(limit=20)],
-                             "worker": worker.info()}
+                             "worker": worker.info(), "email": delivery_status()}
                 finally:
                     s.close()
                 self.send_payload(200, state)
@@ -363,6 +370,15 @@ def serve(store_path, host="127.0.0.1", port=8765):
                 self.send_payload(500, {"error": f"Unexpected server error: {type(exc).__name__}"})
 
         def dispatch(self, path, data):
+            if path == "/api/email/retry":
+                if not delivery_status()["ready"]:
+                    raise ValueError("Configure email delivery and test it in PowerShell before retrying pending alerts")
+                s = Store(store_path)
+                try:
+                    result = retry_unsent_notifications(s)
+                finally:
+                    s.close()
+                return f"Unsent alerts: {result['sent']} delivered, {result['failed']} failed. Check Recent activity for details."
             if path == "/api/projects":
                 name = str(data.get("name", "")).strip()
                 goal = str(data.get("goal", "")).strip()

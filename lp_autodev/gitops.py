@@ -4,6 +4,7 @@ import re
 import subprocess
 import uuid
 from pathlib import Path
+from .processenv import worker_environment
 
 ALLOWED_EXTENSIONS = {
     '.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.css', '.scss', '.json',
@@ -19,7 +20,7 @@ SENSITIVE_CONTENT = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_|
 
 def run_git(repo: str, *args: str, timeout=90):
     proc = subprocess.run(['git', '-C', str(repo), *args], capture_output=True,
-                          encoding='utf-8', errors='replace', timeout=timeout, shell=False)
+                          encoding='utf-8', errors='replace', timeout=timeout, shell=False, env=worker_environment())
     if proc.returncode:
         raise RuntimeError(f"Git {' '.join(args[:3])} failed: {(proc.stderr or proc.stdout)[-400:]}")
     return proc.stdout

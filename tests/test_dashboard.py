@@ -76,6 +76,16 @@ class DashboardHTTPTests(unittest.TestCase):
         self.assertEqual(state['projects'], [])
         self.assertIn('worker', state)
 
+    def test_01_email_status_and_retry_is_not_silent(self):
+        self.assertIn('id="emailStatus"',self.page)
+        self.assertIn('id="retryEmail"',self.page)
+        with urlopen(self.base + '/api/state') as r:
+            data=json.load(r)
+        self.assertIn('ready',data['email'])
+        # This test environment has no email setup; retry is blocked rather than
+        # reporting that delivery succeeded.
+        self.assertEqual(self.post('/api/email/retry', {})[0], 400)
+
     def test_02_rejects_untrusted_writes(self):
         self.assertEqual(self.post('/api/projects', {'name': 'N', 'goal': 'G'}, token=False)[0], 403)
         self.assertEqual(self.post('/api/projects', {'name': 'N', 'goal': 'G'}, origin='https://evil.example')[0], 403)

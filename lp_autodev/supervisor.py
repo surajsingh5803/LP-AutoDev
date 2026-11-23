@@ -76,6 +76,13 @@ class Supervisor:
             self.store.event(project["id"],task_id,"notification",detail)
         return action_id
 
+    def _interrupted(self, project, task, title, details):
+        """Never silently strand a project with no ready tasks after worker failure."""
+        self.store.set_task(task["id"], "paused_interrupted", details[:1800])
+        self.store.set_project(project["id"], "needs_review")
+        self._notify(project, task["id"], title, details[:1800] +
+                     "\nReview the last run and inspect the checkout before explicitly retrying this task.")
+
     def step(self, project_id: int) -> str:
         project=self.store.project(project_id)
         if not project:
@@ -106,12 +113,12 @@ class Supervisor:
             execution=engine.execute(project["repo_path"],instructions)
         except Exception as exc:
             self.store.finish_run(run_id,"failed",str(exc))
-            self.store.set_task(task["id"],"paused_interrupted",str(exc))
+            self._interrupted(project,task,"AI worker failed",str(exc))
             self.store.event(project_id,task["id"],"engine_failed",str(exc))
             return f"Execution error: {exc}"
         self.store.finish_run(run_id,"complete" if execution.completed else "failed",execution.text, [e.get("type") for e in execution.events[-10:]])
         if not execution.completed:
-            self.store.set_task(task["id"],"paused_interrupted",execution.error)
+            self._interrupted(project,task,"Incomplete AI task",execution.error or "No confirmed completion event")
             self.store.event(project_id,task["id"],"incomplete_turn",execution.error)
             return "AI turn did not finish; paused to avoid overlap or duplicate work"
 
@@ -126,7 +133,7 @@ class Supervisor:
             decision=parse_decision(review)
         except Exception as exc:
             self.store.finish_run(review_id,"failed",str(exc))
-            self.store.set_task(task["id"],"paused_interrupted",f"Review failed: {exc}")
+            self._interrupted(project,task,"AI review failed",f"Review failed: {exc}")
             self.store.event(project_id,task["id"],"review_failed",str(exc))
             return f"Review failed: {exc}"
         self.store.finish_run(review_id,"complete",json.dumps(decision),decision["evidence"])
@@ -161,12 +168,11 @@ class Supervisor:
         if mode in ("continue","fix"):
             new=decision["next_prompt"].strip()
             if not new:
-                self.store.set_task(task["id"],"paused_interrupted","Reviewer offered no next prompt")
+                self._interrupted(project,task,"Reviewer gave no next task","Reviewer offered no next prompt")
                 return "Reviewer omitted next prompt; paused"
             duplicates=[x for x in self.store.tasks(project_id) if x["prompt"].strip()==new]
             if len(duplicates)>=2:
-                self.store.set_task(task["id"],"paused_interrupted","Repeated identical next prompt")
-                self._notify(project,task["id"],"Repeated task loop", "The supervisor generated the same task repeatedly. Inspect the task log and provide a new direction.")
+                self._interrupted(project,task,"Repeated task loop", "The supervisor generated the same task repeatedly. Inspect the task log and provide a new direction.")
                 return "Repeated task loop stopped"
             self.store.set_task(task["id"],"done")
             self.store.add_task(project_id,new)
@@ -181,7 +187,7 @@ class Supervisor:
                 self.store.add_task(project_id,independent)
                 return "Manual action recorded; independent work queued"
             return "Manual action recorded; project waiting for owner"
-        self.store.set_task(task["id"],"paused_interrupted","Unknown reviewer decision")
+        self._interrupted(project,task,"Unknown reviewer decision","AI review returned an unsupported decision")
         return "Unknown reviewer decision"
 
     def run(self, project_id=None, max_steps=None, interval=2):

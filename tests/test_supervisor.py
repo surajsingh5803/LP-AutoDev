@@ -123,6 +123,22 @@ class SupervisorTests(unittest.TestCase):
         published.assert_not_called()
         self.assertIn("Fix the failing", self.store.tasks(self.pid)[1]["prompt"])
 
+    def test_failed_worker_requires_review_and_notifies_owner(self):
+        engine=FakeEngine(execution_complete=False)
+        msg=Supervisor(self.store,engine,self.mailer).step(self.pid)
+        self.assertIn("did not finish",msg)
+        self.assertEqual(self.store.project(self.pid)["state"],"needs_review")
+        self.assertEqual(self.store.tasks(self.pid)[0]["status"],"paused_interrupted")
+        self.assertEqual(self.store.manual_actions()[0]["title"],"Incomplete AI task")
+
+    def test_invalid_review_requires_attention_instead_of_silent_idle(self):
+        engine=FakeEngine([{"decision":"complete", "summary":"Verified","next_prompt":"",
+                           "manual_title":"","manual_instructions":"", "evidence":[],"risks":[]}])
+        msg=Supervisor(self.store,engine,self.mailer).step(self.pid)
+        self.assertIn("Review failed",msg)
+        self.assertEqual(self.store.project(self.pid)["state"],"needs_review")
+        self.assertEqual(self.store.manual_actions()[0]["title"],"AI review failed")
+
     def test_crash_recovery_never_assumes_turn_completed(self):
         tid=self.store.tasks(self.pid)[0]["id"]
         self.store.set_task(tid,"running")

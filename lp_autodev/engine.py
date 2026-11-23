@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+from .processenv import worker_environment
 
 
 @dataclass
@@ -57,7 +58,8 @@ class CodexEngine:
             try:
                 # shell=False prevents shell injection even with untrusted model-proposed prompts.
                 process = subprocess.Popen(cmd, cwd=repo_path, stdout=subprocess.PIPE,
-                                           stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+                                           stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                           env=worker_environment())
             except OSError as exc:
                 return RunResult(False, -1, "", [], f"Cannot start Codex: {exc}")
             # stderr is read on a separate thread to avoid blocked subprocess pipes.
@@ -137,7 +139,8 @@ def verify_commands(repo_path, checks, timeout=300):
     for args in checks:
         try:
             p=subprocess.run(args, cwd=repo_path, capture_output=True, text=True,
-                             timeout=timeout, shell=False, encoding="utf-8", errors="replace")
+                             timeout=timeout, shell=False, encoding="utf-8", errors="replace",
+                             env=worker_environment())
             result.append({"command":args,"passed":p.returncode==0,
                            "returncode":p.returncode,"output":(p.stdout+p.stderr)[-4000:]})
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -149,11 +152,18 @@ def parse_decision(result: RunResult):
     if not result.completed:
         raise ValueError(result.error or "Reviewer did not finish")
     data=json.loads(result.text)
+    if not isinstance(data,dict):
+        raise ValueError("Reviewer output must be a JSON object")
     if data.get("decision") not in {"continue","fix","manual","complete","blocked"}:
         raise ValueError("Reviewer decision is invalid")
     for field in ("summary","next_prompt","manual_title","manual_instructions"):
         if not isinstance(data.get(field),str):
             raise ValueError(f"Invalid {field}")
+    for field in ("evidence", "risks"):
+        if not isinstance(data.get(field), list) or any(not isinstance(item, str) for item in data[field]):
+            raise ValueError(f"Invalid {field}; expected a list of strings")
+    if data["decision"] == "complete" and not data["evidence"]:
+        raise ValueError("Goal completion requires explicit review evidence")
     return data
 
 
@@ -182,7 +192,8 @@ class ClaudeEngine:
         try:
             result = subprocess.run(cmd, cwd=repo_path, input=prompt,
                                     capture_output=True, text=True, timeout=timeout,
-                                    shell=False, encoding="utf-8", errors="replace")
+                                    shell=False, encoding="utf-8", errors="replace",
+                                    env=worker_environment())
         except (OSError, subprocess.TimeoutExpired) as exc:
             return RunResult(False, -1, "", [], f"Claude Code did not finish: {exc}")
         if result.returncode != 0:
