@@ -8,6 +8,7 @@ from .engine import parse_decision, verify_commands, CodexEngine, ClaudeEngine
 from .notifications import send_manual_email
 from .storage import Store
 from .lock import RunnerLock
+from .gitops import publish_verified
 
 
 EXEC_INSTRUCTIONS = """You are the AI developer controlled by LP AutoDev. The OWNER'S OVERALL GOAL is:
@@ -133,13 +134,22 @@ class Supervisor:
         mode=decision["decision"]
         self.store.event(project_id,task["id"],"decision",mode+": "+decision["summary"][:500])
         failed_checks=[x for x in verification if not x["passed"]]
-        if failed_checks and mode=="complete":
+        if failed_checks and mode in ("complete", "continue"):
             mode="fix"
             decision["next_prompt"]="Fix the failing configured verification checks: "+json.dumps(failed_checks)[:3000]
             self.store.event(project_id,task["id"],"review_override","Completion rejected: configured checks failed")
         if mode=="complete" and not checks:
             mode="continue"
             decision["next_prompt"]="Implement and configure at least one reproducible verification command for the project before requesting goal completion."
+        # Opt-in auto-publish only after a successful configured verification.
+        # Never force-push, merge, or touch main. Failed publishing becomes a
+        # manual task while independent development can continue.
+        if mode in ("continue", "complete") and project.get("publish_branch") and checks and not failed_checks:
+            try:
+                result = publish_verified(project["repo_path"], project["publish_branch"], task["id"])
+                self.store.event(project_id, task["id"], "git_publish", result)
+            except Exception as exc:
+                self._notify(project, task["id"], "Feature branch publishing requires attention", str(exc))
         if mode=="complete" and any(x["status"]=="open" for x in self.store.manual_actions(project_id)):
             mode="blocked"
             decision["manual_title"]="Outstanding manual approvals"
