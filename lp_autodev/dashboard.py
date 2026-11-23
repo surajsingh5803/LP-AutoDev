@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 from .storage import Store
 from .connections import github_clone_url, validate_chat_url
+from .gitops import prepare_feature_branch
 from .supervisor import Supervisor
 
 MAX_REQUEST_BYTES = 64000
@@ -175,7 +176,9 @@ dialog{background:#111a2b;border:1px solid #3c4d70;border-radius:16px;color:#edf
 <input id="repo" placeholder="C:\Projects\my-project"></div>
 <div class="field"><label for="remote">Or clone a GitHub repository URL (when the local folder is blank)</label>
 <input id="remote" type="url" placeholder="https://github.com/surajsingh5803/LP-AutoDev">
-<div class="hint">Requires Git authenticated on this Windows PC. Cloning does not automatically push later changes.</div></div>
+<div class="hint">Requires Git authentication on this PC.</div></div>
+<div class="field"><label><input type="checkbox" id="auto_publish" style="width:auto;margin-right:8px"> Auto-publish verified code to a dedicated feature branch (opt-in)</label>
+<div class="hint">Only for a fresh GitHub clone above. Automatically commits allowlisted files, pushes a feature branch, never merges or force-pushes.</div></div>
 <div class="pair"><div class="field"><label for="checks">Verification command arguments (JSON array)</label>
 <input id="checks" value="[]" placeholder='[["python","-m","unittest","discover","-s","tests"]]'>
 <div class="hint">Checks are optional to begin. Completion requires at least one configured passing verification check. Do not enter shell commands.</div></div>
@@ -217,7 +220,7 @@ if(!name||!goal){note('Please enter both a project name and your overall goal.',
 let checks;try{checks=JSON.parse(document.getElementById('checks').value||'[]')}catch{note('Verification commands must be a valid JSON array.',true);return}
 const cycles=Number(document.getElementById('cycles').value);
 requestBusy=true;const btn=document.getElementById('createStart');btn.disabled=true;
-try{const r=await api('/api/projects','POST',{name,goal,repo_path:document.getElementById('repo').value.trim(),remote_url:document.getElementById('remote').value.trim(),provider:document.getElementById('provider').value,chat_url:document.getElementById('chat_url').value.trim(),checks,max_cycles:cycles,auto_start:auto});
+try{const r=await api('/api/projects','POST',{name,goal,repo_path:document.getElementById('repo').value.trim(),remote_url:document.getElementById('remote').value.trim(),provider:document.getElementById('provider').value,chat_url:document.getElementById('chat_url').value.trim(),auto_publish:document.getElementById('auto_publish').checked,checks,max_cycles:cycles,auto_start:auto});
 note(r.message);document.getElementById('newProject').reset();document.getElementById('checks').value='[]';await refresh();}
 catch(e){note(e.message,true)}finally{requestBusy=false;btn.disabled=false}}
 document.getElementById('newProject').addEventListener('submit',e=>{e.preventDefault();create(true)});
@@ -252,7 +255,7 @@ if(x.worker&&x.worker.last_error&&!document.getElementById('message').textConten
 document.getElementById('projects').innerHTML=ps.length?ps.map(p=>{
 const pr=ts.filter(t=>t.project_id===p.id),running=pr.find(t=>t.status==='running');
 return `<article class="card"><div class="card-head"><h3>${esc(p.name)}</h3><span class="pill ${esc(p.state)}">${esc(p.state)}</span></div>
-<div class="desc">${esc(p.goal)}</div><div class="project-meta"><strong>Project #${p.id}</strong> · AI cycles: ${p.cycles}/${p.max_cycles}<br>Worker: ${esc(p.provider||'codex')}<br>Workspace: ${esc(p.repo_path)}<br>${p.chat_url?`Chat link: <a href="${esc(p.chat_url)}" target="_blank" rel="noopener noreferrer">Open reference (not connected)</a><br>`:''}${running?'Current task #'+running.id+': '+esc(running.prompt.slice(0,140)):'Ready tasks: '+pr.filter(t=>t.status==='ready').length}</div>
+<div class="desc">${esc(p.goal)}</div><div class="project-meta"><strong>Project #${p.id}</strong> · AI cycles: ${p.cycles}/${p.max_cycles}<br>Worker: ${esc(p.provider||'codex')}<br>${p.publish_branch?'Auto-publish branch: '+esc(p.publish_branch)+'<br>':''}Workspace: ${esc(p.repo_path)}<br>${p.chat_url?`Chat link: <a href="${esc(p.chat_url)}" target="_blank" rel="noopener noreferrer">Open reference (not connected)</a><br>`:''}${running?'Current task #'+running.id+': '+esc(running.prompt.slice(0,140)):'Ready tasks: '+pr.filter(t=>t.status==='ready').length}</div>
 <div class="row">${p.state==='active'?`<button class="smallbtn critical" data-p="${p.id}" data-a="pause">Pause after current task</button>`:
 `<button class="smallbtn primary" data-p="${p.id}" data-a="start">Start / Resume</button>`}
 <button class="smallbtn" data-p="${p.id}" data-a="instruction">Add instruction</button><button class="smallbtn" data-p="${p.id}" data-a="goal">Edit goal</button><button class="smallbtn" data-p="${p.id}" data-a="checks">Verification checks</button>${p.cycles>=p.max_cycles?`<button class="smallbtn" data-p="${p.id}" data-a="budget">Increase cycle budget</button>`:''}</div></article>`}).join(''):'<p class="empty">No projects yet. Enter a goal above to create your first autonomous project.</p>';
@@ -382,10 +385,14 @@ def serve(store_path, host="127.0.0.1", port=8765):
                 if raw_repo and remote:
                     raise ValueError("Use either a local Git checkout or a GitHub URL, not both")
                 auto_start = data.get("auto_start") is True
+                auto_publish = data.get("auto_publish") is True
+                if auto_publish and (raw_repo or not remote):
+                    raise ValueError("Auto-publish requires cloning a GitHub repository into a fresh isolated workspace")
                 repo = raw_repo or create_workspace(name, remote)
+                branch = prepare_feature_branch(repo) if auto_publish else ""
                 s = Store(store_path)
                 try:
-                    pid = s.add_project(name, repo, goal, checks, cycles, provider, chat_url)
+                    pid = s.add_project(name, repo, goal, checks, cycles, provider, chat_url, branch)
                     if not auto_start:
                         s.set_project(pid, "paused")
                 finally:
