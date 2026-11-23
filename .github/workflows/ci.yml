@@ -1,7 +1,7 @@
 name: LP AutoDev tests
 on:
   push:
-    branches: [main]
+    branches: [main, 'lp-autodev/**']
   pull_request:
   workflow_dispatch:
 permissions:
