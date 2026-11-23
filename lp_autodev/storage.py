@@ -1,6 +1,7 @@
 """Local persistence; secrets are never placed in the database."""
 from __future__ import annotations
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,6 +57,8 @@ class Store:
             self.conn.execute("ALTER TABLE projects ADD COLUMN provider TEXT NOT NULL DEFAULT 'codex'")
         if "chat_url" not in columns:
             self.conn.execute("ALTER TABLE projects ADD COLUMN chat_url TEXT NOT NULL DEFAULT ''")
+        if "publish_branch" not in columns:
+            self.conn.execute("ALTER TABLE projects ADD COLUMN publish_branch TEXT NOT NULL DEFAULT ''")
         self.conn.commit()
 
     def close(self):
@@ -98,12 +101,14 @@ class Store:
             q = self.conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))
         return [dict(r) for r in q]
 
-    def add_project(self, name, repo_path, goal, verify_commands=None, max_cycles=30, provider="codex", chat_url=""):
+    def add_project(self, name, repo_path, goal, verify_commands=None, max_cycles=30, provider="codex", chat_url="", publish_branch=""):
         repo = Path(repo_path).expanduser().resolve()
         if not repo.is_dir():
             raise ValueError(f"Repository directory not found: {repo}")
         if not (repo / ".git").exists():
             raise ValueError("Repository must already be a local Git checkout (.git missing).")
+        if publish_branch and not re.fullmatch(r"lp-autodev/[0-9a-f]{12}", publish_branch):
+            raise ValueError("Feature branch is invalid")
         if provider not in {"codex", "claude"}:
             raise ValueError("Worker must be codex or claude")
         from .connections import validate_chat_url
@@ -118,8 +123,8 @@ class Store:
             raise ValueError("Checks must be lists of command arguments, e.g. [[\"python\",\"-m\",\"unittest\"]].")
         now = timestamp()
         cur = self.execute(
-            "INSERT INTO projects(name,repo_path,goal,verify_json,max_cycles,created_at,updated_at,provider,chat_url) VALUES(?,?,?,?,?,?,?,?,?)",
-            (name, str(repo), goal.strip(), json.dumps(checks), max_cycles, now, now, provider, chat_url))
+            "INSERT INTO projects(name,repo_path,goal,verify_json,max_cycles,created_at,updated_at,provider,chat_url,publish_branch) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (name, str(repo), goal.strip(), json.dumps(checks), max_cycles, now, now, provider, chat_url, publish_branch))
         pid = cur.lastrowid
         self.add_task(pid, "Inspect the repository and start the first bounded milestone toward the project goal. Implement and verify one meaningful task, not an entire multi-day project. Summarize changed files, commands run, and outstanding work.")
         self.event(pid, None, "project_added", f"Created project {name} with goal: {goal[:180]}")
