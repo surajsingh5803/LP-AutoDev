@@ -121,7 +121,11 @@ class DashboardHTTPTests(unittest.TestCase):
         finally:
             s.close()
 
-    def test_05_validation_rejects_untrusted_shell_input(self):
+    def test_05_publish_requires_new_github_clone(self):
+        self.assertEqual(self.post('/api/projects', {'name':'Unsafe', 'goal':'Test',
+            'repo_path':str(self.repo), 'auto_publish':True})[0], 400)
+
+    def test_06_validation_rejects_untrusted_shell_input(self):
         self.assertEqual(self.post('/api/projects', {'name': 'Bad', 'goal': 'G', 'repo_path': str(self.repo),
                 'checks': ['rm -rf /'], 'max_cycles': 4})[0], 400)
         self.assertEqual(self.post('/api/projects/1/checks', {'checks': [['']]})[0], 400)
