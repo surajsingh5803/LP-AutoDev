@@ -144,7 +144,7 @@ class Supervisor:
         # Opt-in auto-publish only after a successful configured verification.
         # Never force-push, merge, or touch main. Failed publishing becomes a
         # manual task while independent development can continue.
-        if mode in ("continue", "complete") and project.get("publish_branch") and checks and not failed_checks:
+        if mode in ("continue", "complete") and project.get("publish_branch") and checks and not failed_checks and not any(a["status"] == "open" for a in self.store.manual_actions(project_id)):
             try:
                 result = publish_verified(project["repo_path"], project["publish_branch"], task["id"])
                 self.store.event(project_id, task["id"], "git_publish", result)
