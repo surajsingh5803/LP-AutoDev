@@ -1,0 +1,43 @@
+LP AUTODEV v0.2 - FUNCTIONAL DASHBOARD UPDATE
+==============================================
+
+You already installed and signed into Codex successfully. DO NOT reinstall Codex.
+
+1. In the PowerShell window running the old dashboard, press CTRL+C.
+   If an AI task is active, wait for it to finish before closing the window.
+
+2. Extract the v0.2 ZIP. Copy/merge ALL CONTENTS OF THE INNER lp-autodev
+   FOLDER into your existing folder:
+
+   C:\Users\suraj\Downloads\LP-AutoDev-Autonomous-Supervisor\lp-autodev
+
+   Choose REPLACE FILES when Windows asks. Do not nest an extra lp-autodev folder.
+   Your project database lives separately in:
+   C:\Users\suraj\.lp-autodev\state.sqlite3
+   This update does not replace or remove it.
+
+3. Open PowerShell in the existing lp-autodev folder and run:
+
+   python -m pip install -e .
+   python -m lp_autodev dashboard
+
+4. Open http://127.0.0.1:8765 and press CTRL+SHIFT+R to hard refresh.
+
+5. You will now see:
+   - Project name
+   - Your plan / overall goal (multiline text box)
+   - Create project & start AI
+   - Save project without starting
+   - Project controls, task queue, manual-action buttons and AI review reports.
+
+6. For your first test, create a new small local demo app with a clear goal.
+   You may leave Local Git repository folder blank; the app creates a new local
+   Git workspace. It DOES NOT automatically create or modify a GitHub repo.
+
+NOTES:
+- The dashboard's worker is Codex CLI, NOT this exact ChatGPT conversation.
+- Gmail alerts require separate SMTP configuration. Until configured, manual
+  actions will appear in the dashboard but no email will be sent.
+- Keep the dashboard PowerShell window open and Windows awake while running.
+- Pause stops NEW work after the current AI task completes; it never interrupts
+  the in-progress task.
