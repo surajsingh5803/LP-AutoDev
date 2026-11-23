@@ -1,43 +1,45 @@
-LP AUTODEV v0.2 - FUNCTIONAL DASHBOARD UPDATE
-==============================================
+LP AUTODEV v0.4 - GITHUB INSTALL & WINDOWS UPGRADE
+================================================
 
-You already installed and signed into Codex successfully. DO NOT reinstall Codex.
+1. Stop your v0.2 dashboard in its PowerShell tab with Ctrl+C.
+   Do not stop a currently executing AI turn; pause new tasks first.
 
-1. In the PowerShell window running the old dashboard, press CTRL+C.
-   If an AI task is active, wait for it to finish before closing the window.
+2. Clone the PRIVATE repository to a fresh location:
 
-2. Extract the v0.2 ZIP. Copy/merge ALL CONTENTS OF THE INNER lp-autodev
-   FOLDER into your existing folder:
+   cd "$env:USERPROFILE\Documents"
+   git clone https://github.com/surajsingh5803/LP-AutoDev.git
+   cd LP-AutoDev
 
-   C:\Users\suraj\Downloads\LP-AutoDev-Autonomous-Supervisor\lp-autodev
+   If authentication is requested, log into Git for Windows / GitHub Desktop
+   or Git Credential Manager locally. Never paste a token into Mission Control.
 
-   Choose REPLACE FILES when Windows asks. Do not nest an extra lp-autodev folder.
-   Your project database lives separately in:
-   C:\Users\suraj\.lp-autodev\state.sqlite3
-   This update does not replace or remove it.
-
-3. Open PowerShell in the existing lp-autodev folder and run:
+3. Install the current source:
 
    python -m pip install -e .
+   python -m lp_autodev doctor
    python -m lp_autodev dashboard
 
-4. Open http://127.0.0.1:8765 and press CTRL+SHIFT+R to hard refresh.
+4. Open http://127.0.0.1:8765 and hard refresh with Ctrl+Shift+R.
 
-5. You will now see:
-   - Project name
-   - Your plan / overall goal (multiline text box)
-   - Create project & start AI
-   - Save project without starting
-   - Project controls, task queue, manual-action buttons and AI review reports.
+5. Create a NEW project instead of reusing the old empty workspace:
+   Name: LP AutoDev self-improvement
+   Worker: Codex (already signed in) or Claude Code (run 'claude auth login')
+   Local repo path: [leave blank]
+   GitHub URL: https://github.com/surajsingh5803/LP-AutoDev
+   Chat URL: [optional reference only, not a connection]
+   Checks: [["python","-m","unittest","discover","-s","tests"]]
+   Cycles: 5
+   Optional: enable auto-publish to an isolated feature branch.
+   Click Save project without starting to inspect the settings first.
 
-6. For your first test, create a new small local demo app with a clear goal.
-   You may leave Local Git repository folder blank; the app creates a new local
-   Git workspace. It DOES NOT automatically create or modify a GitHub repo.
+6. When ready, click Start/Resume. The supervisor works one bounded turn
+   at a time, verifies, reviews and continues based on the goal.
 
-NOTES:
-- The dashboard's worker is Codex CLI, NOT this exact ChatGPT conversation.
-- Gmail alerts require separate SMTP configuration. Until configured, manual
-  actions will appear in the dashboard but no email will be sent.
-- Keep the dashboard PowerShell window open and Windows awake while running.
-- Pause stops NEW work after the current AI task completes; it never interrupts
-  the in-progress task.
+IMPORTANT:
+- The old SQLite DB at ~/.lp-autodev/state.sqlite3 is preserved/migrated.
+- Old projects referencing ~/.lp-autodev/workspaces do not magically receive
+  source code; create a new project with the actual GitHub clone.
+- Chat URLs are references only. There is no ChatGPT/Claude browser-tab control.
+- GitHub auto-push only touches an opt-in lp-autodev/* feature branch.
+- SMTP email still needs manual configuration. The manual queue always works.
+- This local worker runs only while the PC is on and Mission Control is running.
