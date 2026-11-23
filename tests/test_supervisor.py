@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from lp_autodev.storage import Store
 from lp_autodev.supervisor import Supervisor
 from lp_autodev.engine import RunResult
@@ -103,6 +104,24 @@ class SupervisorTests(unittest.TestCase):
         msg=s.step(self.pid)
         self.assertIn("queued",msg)
         self.assertEqual(self.store.project(self.pid)["state"],"active")
+
+    def test_auto_publish_only_after_passing_checks(self):
+        branch = "lp-autodev/012345abcdef"
+        self.store.execute("UPDATE projects SET publish_branch=? WHERE id=?", (branch,self.pid))
+        engine = FakeEngine([decision("continue", "Next milestone")])
+        with patch("lp_autodev.supervisor.publish_verified", return_value="Pushed") as published:
+            Supervisor(self.store,engine,self.mailer).step(self.pid)
+        published.assert_called_once()
+        self.assertEqual(published.call_args.args[1], branch)
+
+    def test_failed_checks_never_publish_even_on_continue(self):
+        self.store.execute("UPDATE projects SET publish_branch=?, verify_json=? WHERE id=?",
+                           ("lp-autodev/012345abcdef", json.dumps([["python","-c","raise SystemExit(1)"]]),self.pid))
+        engine = FakeEngine([decision("continue", "New feature")])
+        with patch("lp_autodev.supervisor.publish_verified") as published:
+            Supervisor(self.store,engine,self.mailer).step(self.pid)
+        published.assert_not_called()
+        self.assertIn("Fix the failing", self.store.tasks(self.pid)[1]["prompt"])
 
     def test_crash_recovery_never_assumes_turn_completed(self):
         tid=self.store.tasks(self.pid)[0]["id"]
