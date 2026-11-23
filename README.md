@@ -1,4 +1,4 @@
-# LP AutoDev — Autonomous Development Supervisor (v0.3)
+# LP AutoDev — Autonomous Development Supervisor (v0.4)
 
 **Status:** Tested local supervisor and Mission Control; Codex and Claude Code require separate local authentication and live acceptance testing. It **does not** control an existing ChatGPT/Claude browser conversation, scrape website output, or inherit connected apps.
 
@@ -25,6 +25,7 @@ In Mission Control select:
 - **Existing local Git checkout:** Point to the actual working source directory containing `.git`, not the extracted v0.2 update folder.
 - **Alternatively GitHub URL:** `https://github.com/surajsingh5803/LP-AutoDev` to clone into `~/Documents/LP-AutoDev-Workspaces`. On a private repository, Git must already be authenticated.
 - **Existing conversation URL:** Optional reference only. This never attaches to the ChatGPT/Claude chat, inherits permissions, or reads its output.
+- **Auto-publish verified changes:** Optional checkbox, only supported when cloning a GitHub URL into a fresh isolated workspace. LP AutoDev creates a random `lp-autodev/...` branch, commits allowlisted code/doc files after successful configured checks, and pushes that feature branch with your existing local Git credentials. It never pushes to `main`, merges PRs, or force-pushes. Secret-like files and obvious secret text are rejected; this is not a substitute for an independent secret scan or human review.
 - **Verification commands:** `[["python","-m","unittest","discover","-s","tests"]]` for LP AutoDev itself.
 - **Cycles:** Start with `5`, increase deliberately after observing verified progress.
 - Choose **Save project without starting** until you are ready. Select Start / Resume to authorize a bounded run.
@@ -37,7 +38,7 @@ One development worker turn finishes before a separate read-only reviewer begins
 
 The local Mission Control dashboard provides goal creation, pause/resume, edits and instructions, manual-action confirmation, recent events, and run excerpts. Manual actions can be emailed through an optional SMTP sender; the queue works even when SMTP isn't configured. The dashboard binds to loopback and is not intended for internet exposure.
 
-**No automatic GitHub pushing, production deployment, billing changes, or destructive operations are enabled.** Development happens in the chosen local checkout; use git status/diff and a separate feature branch/PR to publish and review changes. Do not point an AI at your active dashboard installation: clone the source separately.
+**Automatic GitHub feature-branch publishing is opt-in only.** Without that setting, code remains in the local checkout. Even with it, production deployment, merging to `main`, billing changes and destructive operations are not enabled. Keep feature branches under review before merging. Do not point an AI at your active dashboard installation: clone the source separately.
 
 ## Claude Code
 
