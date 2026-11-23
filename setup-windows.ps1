@@ -1,4 +1,4 @@
-# LP AutoDev 0.3.0 setup: official CLI login is the owner's manual step.
+# LP AutoDev 0.4.0 setup: official CLI login is the owner's manual step.
 $ErrorActionPreference='Stop'
 Write-Host 'LP AutoDev — Windows quick setup' -ForegroundColor Cyan
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Install Python 3.10+ first.' }
